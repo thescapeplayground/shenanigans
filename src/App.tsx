@@ -1,5 +1,7 @@
-import { useState, useEffect, useRef, lazy, Suspense } from 'react'
+import { useState, useEffect, useLayoutEffect, useRef, lazy, Suspense } from 'react'
+import type { ComponentType } from 'react'
 import { ReactLenis } from 'lenis/react'
+import type { LenisRef } from 'lenis/react'
 import { PaperTexture } from '@paper-design/shaders-react'
 import { FAB } from './components/FAB'
 import { Hero } from './components/Hero'
@@ -8,19 +10,70 @@ import { useGitHubData } from './hooks/useGitHubData'
 import { ContactFormCard, DigitalSpacesCard } from './components/ContactSection'
 import './App.css'
 
-const routeLoaders = {
-  about: () => import('./components/AboutPage'),
-  projects: () => import('./components/ProjectsPage'),
-  services: () => import('./components/ServicesPage'),
-  gallery: () => import('./components/GalleryPage'),
-  blogs: () => import('./components/BlogsPage'),
+/**
+ * Like React.lazy, but once `preload()` has resolved the page renders synchronously.
+ * React.lazy always suspends on first render (even when the chunk is already cached),
+ * which made the route enter animation play on an empty Suspense fallback.
+ */
+function preloadableRoute<P extends object>(load: () => Promise<ComponentType<P>>) {
+  let resolved: ComponentType<P> | null = null
+  let pending: Promise<ComponentType<P>> | null = null
+  const preload = () => {
+    pending ??= load().then(
+      (component) => (resolved = component),
+      (err) => {
+        pending = null
+        throw err
+      }
+    )
+    return pending
+  }
+  const LazyRoute = lazy(() => preload().then((component) => ({ default: component })))
+  function Route(props: P) {
+    // Pick once per mount so a lazy-mounted page is never remounted when its chunk resolves.
+    const [Component] = useState<ComponentType<P>>(() => resolved ?? LazyRoute)
+    return <Component {...props} />
+  }
+  return Object.assign(Route, { preload })
+}
+
+const AboutPage = preloadableRoute(() => import('./components/AboutPage').then((m) => m.AboutPage))
+const ProjectsPage = preloadableRoute(() => import('./components/ProjectsPage').then((m) => m.ProjectsPage))
+const ServicesPage = preloadableRoute(() => import('./components/ServicesPage').then((m) => m.ServicesPage))
+const GalleryPage = preloadableRoute(() => import('./components/GalleryPage').then((m) => m.GalleryPage))
+const BlogsPage = preloadableRoute(() => import('./components/BlogsPage').then((m) => m.BlogsPage))
+
+const routePreloaders = {
+  about: AboutPage.preload,
+  projects: ProjectsPage.preload,
+  services: ServicesPage.preload,
+  gallery: GalleryPage.preload,
+  blogs: BlogsPage.preload,
 } as const
 
-const AboutPage = lazy(() => routeLoaders.about().then((m) => ({ default: m.AboutPage })))
-const ProjectsPage = lazy(() => routeLoaders.projects().then((m) => ({ default: m.ProjectsPage })))
-const ServicesPage = lazy(() => routeLoaders.services().then((m) => ({ default: m.ServicesPage })))
-const GalleryPage = lazy(() => routeLoaders.gallery().then((m) => ({ default: m.GalleryPage })))
-const BlogsPage = lazy(() => routeLoaders.blogs().then((m) => ({ default: m.BlogsPage })))
+const prefersReducedMotion = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false
+
+const PAGE_EXIT_MS = 160
+const PAGE_ENTER_MS = 340
+
+/** Ticks once a second in isolation so the clock doesn't re-render the whole app. */
+function FooterClock() {
+  const [localTime, setLocalTime] = useState('')
+  useEffect(() => {
+    const formatter = new Intl.DateTimeFormat('en-US', {
+      hour: 'numeric',
+      minute: '2-digit',
+      second: '2-digit',
+      hour12: true,
+      timeZone: 'Asia/Manila'
+    })
+    const updateTime = () => setLocalTime(formatter.format(new Date()))
+    updateTime()
+    const interval = setInterval(updateTime, 1000)
+    return () => clearInterval(interval)
+  }, [])
+  return <span>Davao, Philippines — {localTime}</span>
+}
 
 const WORDS = [
   'Hello',       // English
@@ -441,7 +494,6 @@ function App() {
   const [exiting, setExiting] = useState(false)
   const [showContent, setShowContent] = useState(false)
   const [activeProjectIndex, setActiveProjectIndex] = useState(0)
-  const [localTime, setLocalTime] = useState('')
   const [musicTrack, setMusicTrack] = useState<MusicTrack>(FALLBACK_MUSIC_TRACK)
   const [musicError, setMusicError] = useState(false)
   const getSystemTheme = (): 'light' | 'dark' =>
@@ -504,9 +556,12 @@ function App() {
   })
   const [manifestProjects, setManifestProjects] = useState<ProjectItem[]>(LOCAL_DEFAULT_PROJECTS)
   const [failedIcons, setFailedIcons] = useState<Record<string, boolean>>({})
-  const [pageTransitionStage, setPageTransitionStage] = useState<'idle' | 'exiting' | 'entering'>('idle')
   const [initialHomeEntrance, setInitialHomeEntrance] = useState(true)
-  const transitionTimerRef = useRef<number | null>(null)
+  // Bumped on every completed route swap; drives the enter animation after commit.
+  const [navigationId, setNavigationId] = useState(0)
+  const stageRef = useRef<HTMLDivElement | null>(null)
+  const stageAnimationRef = useRef<Animation | null>(null)
+  const lenisRef = useRef<LenisRef | null>(null)
   const pendingContactScrollRef = useRef(false)
   const navigationSeqRef = useRef(0)
 
@@ -542,35 +597,61 @@ function App() {
     }
   })
 
-  const clearTransitionTimer = () => {
-    if (transitionTimerRef.current !== null) {
-      window.clearTimeout(transitionTimerRef.current)
-      transitionTimerRef.current = null
-    }
+  const cancelStageAnimation = () => {
+    stageAnimationRef.current?.cancel()
+    stageAnimationRef.current = null
   }
 
-  const triggerEnterTransition = () => {
-    clearTransitionTimer()
-    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
-      setPageTransitionStage('idle')
-      return
+  // Runs after the new page has committed but before it paints: jump to the top
+  // and fade the fresh page in. WAAPI opacity/transform animations run on the
+  // compositor, so they stay smooth even while the new page finishes mounting.
+  useLayoutEffect(() => {
+    if (navigationId === 0) return
+    // Halt any in-flight Lenis smooth scroll so it can't drag the new page back
+    // down; Lenis re-syncs its target from the native scroll below.
+    const lenis = lenisRef.current?.lenis
+    if (lenis?.isScrolling === 'smooth') {
+      lenis.stop()
+      lenis.start()
     }
-    setPageTransitionStage('entering')
-    transitionTimerRef.current = window.setTimeout(() => {
-      setPageTransitionStage('idle')
-      transitionTimerRef.current = null
-    }, 340)
-  }
+    window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior })
+
+    cancelStageAnimation()
+    const stage = stageRef.current
+    if (!stage) return
+    stage.style.pointerEvents = ''
+    if (prefersReducedMotion() || typeof stage.animate !== 'function') return
+    const animation = stage.animate(
+      [
+        { opacity: 0, transform: 'translate3d(0, 12px, 0)' },
+        { opacity: 1, transform: 'translate3d(0, 0, 0)' }
+      ],
+      { duration: PAGE_ENTER_MS, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' }
+    )
+    stageAnimationRef.current = animation
+    // No fill: once finished the stage carries no transform, so fixed/sticky
+    // descendants aren't trapped in a transformed containing block.
+    animation.onfinish = () => {
+      if (stageAnimationRef.current === animation) stageAnimationRef.current = null
+    }
+  }, [navigationId])
 
   useEffect(() => {
-    return () => clearTransitionTimer()
+    // Route changes always start at the top; stop the browser from restoring the
+    // previous scroll offset on Back/Forward after our scroll-to-top has run.
+    const previous = window.history.scrollRestoration
+    window.history.scrollRestoration = 'manual'
+    return () => {
+      window.history.scrollRestoration = previous
+      cancelStageAnimation()
+    }
   }, [])
 
   useEffect(() => {
     if (!showContent) return
     const warmRoutes = () => {
-      Object.values(routeLoaders).forEach((load) => {
-        void load().catch(() => {})
+      Object.values(routePreloaders).forEach((preload) => {
+        void preload().catch(() => {})
       })
     }
     if (typeof window.requestIdleCallback === 'function' && typeof window.cancelIdleCallback === 'function') {
@@ -603,9 +684,8 @@ function App() {
       return
     }
 
-    clearTransitionTimer()
     const seq = ++navigationSeqRef.current
-    const preloadPromise = page === 'home' ? Promise.resolve() : routeLoaders[page]().catch(() => {})
+    const preloadPromise: Promise<unknown> = page === 'home' ? Promise.resolve() : routePreloaders[page]().catch(() => {})
 
     const applyPageSwap = () => {
       if (seq !== navigationSeqRef.current) return
@@ -616,27 +696,33 @@ function App() {
         setInitialScrollTarget(undefined)
         setInitialGalleryAlbum(undefined)
       }
-      setCurrentPage(page)
       if (window.location.pathname !== targetPath || window.location.hash) {
         window.history.pushState(null, '', targetPath)
       }
-      window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior })
-      triggerEnterTransition()
+      setCurrentPage(page)
+      setNavigationId((id) => id + 1)
     }
 
-    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
+    const stage = stageRef.current
+    if (!stage || prefersReducedMotion() || typeof stage.animate !== 'function') {
       void preloadPromise.then(applyPageSwap)
       return
     }
 
-    setPageTransitionStage('exiting')
-    const exitDelay = new Promise<void>((resolve) => {
-      transitionTimerRef.current = window.setTimeout(() => {
-        transitionTimerRef.current = null
-        resolve()
-      }, 140)
-    })
-    void Promise.all([exitDelay, preloadPromise]).then(applyPageSwap)
+    // Fade the current page out. Awaiting the animation itself (not a timer)
+    // guarantees the exit is actually seen even if the main thread was busy.
+    cancelStageAnimation()
+    const exitAnimation = stage.animate(
+      [
+        { opacity: 1, transform: 'translate3d(0, 0, 0)' },
+        { opacity: 0, transform: 'translate3d(0, -8px, 0)' }
+      ],
+      { duration: PAGE_EXIT_MS, easing: 'cubic-bezier(0.4, 0, 1, 1)', fill: 'forwards' }
+    )
+    stageAnimationRef.current = exitAnimation
+    // Set directly (not via state) so starting the exit doesn't re-render the whole app.
+    stage.style.pointerEvents = 'none'
+    void Promise.all([exitAnimation.finished.catch(() => {}), preloadPromise]).then(applyPageSwap)
   }
 
   const handleGoToContact = () => {
@@ -663,8 +749,7 @@ function App() {
       setCurrentPage(getPageFromLocation(window.location.pathname, window.location.hash))
       setInitialScrollTarget(getProjectTargetFromPath(window.location.pathname))
       setInitialGalleryAlbum(getGalleryAlbumFromPath(window.location.pathname))
-      window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior })
-      triggerEnterTransition()
+      setNavigationId((id) => id + 1)
     }
     window.addEventListener('popstate', handlePopState)
     return () => window.removeEventListener('popstate', handlePopState)
@@ -720,22 +805,6 @@ function App() {
       setThemeMode(getNextMode)
     })
   }
-
-  useEffect(() => {
-    const updateTime = () => {
-      const options: Intl.DateTimeFormatOptions = {
-        hour: 'numeric',
-        minute: '2-digit',
-        second: '2-digit',
-        hour12: true,
-        timeZone: 'Asia/Manila'
-      }
-      setLocalTime(new Intl.DateTimeFormat('en-US', options).format(new Date()))
-    }
-    updateTime()
-    const interval = setInterval(updateTime, 1000)
-    return () => clearInterval(interval)
-  }, [])
 
   useEffect(() => {
     const controller = new AbortController()
@@ -835,7 +904,7 @@ function App() {
   }, [showContent, currentPage])
 
   return (
-    <ReactLenis root>
+    <ReactLenis root ref={lenisRef}>
       {/* Global Tactile Paper Texture Overlay */}
       <div className="global-paper-overlay">
         <PaperTexture
@@ -918,7 +987,7 @@ function App() {
           </div>
         </header>
 
-        <div key={currentPage} className={`page-transition-stage page-transition--${pageTransitionStage}`}>
+        <div key={currentPage} ref={stageRef} className="page-transition-stage">
           {currentPage === 'home' ? (
             <>
               {/* Main Home Page Section */}
@@ -1533,7 +1602,7 @@ function App() {
               <span>Available for freelance, design & tech services anytime if I'm active</span>
             </div>
             <div className="footer-time">
-              <span>Davao, Philippines — {localTime}</span>
+              <FooterClock />
             </div>
           </div>
         </footer>

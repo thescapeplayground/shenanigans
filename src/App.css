@@ -3721,40 +3721,16 @@ picture {
 }
 
 /* --- Page Route Transitions --- */
+/* Exit/enter are driven from App.tsx with the Web Animations API. */
 .page-transition-stage {
   width: 100%;
-  transition: opacity 0.14s cubic-bezier(0.4, 0, 1, 1), transform 0.14s cubic-bezier(0.4, 0, 1, 1);
-}
-
-.page-transition-stage.page-transition--exiting {
-  opacity: 0;
-  transform: translate3d(0, -6px, 0);
-  pointer-events: none;
-}
-
-.page-transition-stage.page-transition--entering {
-  animation: page-stage-enter 0.32s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 .page-loading-fallback {
   min-height: 85vh;
 }
 
-@keyframes page-stage-enter {
-  from {
-    opacity: 0;
-    transform: translate3d(0, 10px, 0);
-  }
-  to {
-    opacity: 1;
-    transform: none;
-  }
-}
-
 @media (prefers-reduced-motion: reduce) {
-  .page-transition-stage,
-  .page-transition-stage.page-transition--exiting,
-  .page-transition-stage.page-transition--entering,
   .fade-in {
     animation: none !important;
     transition: none !important;
