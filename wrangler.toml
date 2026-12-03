@@ -1,3 +1,28 @@
 #:schema node_modules/wrangler/config-schema.json
+# Cloudflare Worker with static assets: serves the Vite build from ./dist and
+# runs worker/index.js for /api/*. Deploys to shenanigans.<account>.workers.dev.
+#
+# Secrets (set once with `npx wrangler secret put <NAME>`):
+#   GITHUB_PHOTOS_TOKEN  read access to the private photos repo
+#   RESEND_API_KEY       contact form email delivery
+#   CONTACT_TO_ADDRESS   inbox that receives contact form messages
+#   RESEND_FROM_ADDRESS  optional sender override
 name = "shenanigans"
-pages_build_output_dir = "dist"
+main = "worker/index.js"
+compatibility_date = "2026-07-15"
+workers_dev = true
+preview_urls = true
+
+[assets]
+directory = "./dist"
+binding = "ASSETS"
+not_found_handling = "single-page-application"
+run_worker_first = ["/api/*", "/_vercel/*"]
+
+[observability]
+enabled = true
+
+# Cloudflare Images binding: resizes gallery/accordion previews served at
+# /_vercel/image (see worker/index.js).
+[images]
+binding = "IMAGES"

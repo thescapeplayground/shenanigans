@@ -46,7 +46,7 @@ function buildCoverItems(albums: GalleryAlbum[]): AccordionGalleryItem[] {
     item: GalleryAlbum["items"][number],
     tag: string
   ): AccordionGalleryItem => ({
-    image: getPreviewImageUrl(item.src, 640, 75),
+    image: getPreviewImageUrl(item.src, 640),
     rawImage: item.src,
     label: item.title,
     tag,

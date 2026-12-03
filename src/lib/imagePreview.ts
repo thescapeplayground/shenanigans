@@ -1,7 +1,7 @@
-export const PREVIEW_IMAGE_QUALITY = 75;
+export const PREVIEW_IMAGE_QUALITY = 65;
 
 /**
- * Returns a 75%-quality resized Vercel Image Optimization URL for same-origin
+ * Returns a PREVIEW_IMAGE_QUALITY (65%) resized image-optimizer URL for same-origin
  * raster previews in production builds while preserving raw local/dev URLs.
  */
 export function getPreviewImageUrl(

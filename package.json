@@ -8,8 +8,8 @@
     "build": "node generate-manifest.js && tsc -b && vite build",
     "lint": "eslint .",
     "preview": "vite preview",
-    "preview:cf": "wrangler pages dev dist",
-    "deploy:cf": "npm run build && wrangler pages deploy dist --branch main"
+    "preview:cf": "npm run build && wrangler dev",
+    "deploy:cf": "npm run build && wrangler deploy"
   },
   "dependencies": {
     "@paper-design/shaders-react": "^0.0.77",

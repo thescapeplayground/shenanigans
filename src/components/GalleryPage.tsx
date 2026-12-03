@@ -158,7 +158,7 @@ export function GalleryPage({ initialAlbum }: GalleryPageProps) {
               <div className="masonry-grid">
                 {album.items.map((item) => {
                   const flatIdx = flatIndexMap.get(`${item.id}::${item.src}`) ?? -1;
-                  const optimizedSrc = getPreviewImageUrl(item.src, 640, 75);
+                  const optimizedSrc = getPreviewImageUrl(item.src, 640);
                   const useRaw = Boolean(rawFallbackImages[item.src]) || optimizedSrc === item.src;
                   const previewSrc = useRaw ? item.src : optimizedSrc;
                   const isFailed = Boolean(failedImages[item.src]);
