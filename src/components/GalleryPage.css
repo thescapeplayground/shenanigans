@@ -199,12 +199,87 @@
   }
 }
 
-[data-theme='dark'] .gallery-folder-visual {
-  --folder-back: #1a1a1a;
-  --folder-front: #262626;
+:root.dark .gallery-folder-visual {
+  --folder-back: #1c1c1c;
+  --folder-front: #121212;
 }
 
-[data-theme='dark'] .gallery-folder-sheet {
+:root.dark .gallery-folder-front {
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.07), 0 -8px 22px rgba(0, 0, 0, 0.55);
+}
+
+:root.dark .gallery-folder-sheet {
   background: #303030;
   box-shadow: 0 2px 12px rgba(0, 0, 0, 0.5);
+}
+
+/* --- Folder <-> album transitions --- */
+
+/* Opening: the photos lift out, the flap drops, the other folders step back. */
+.gallery-folder-grid--leaving .gallery-folder {
+  pointer-events: none;
+}
+
+.gallery-folder-grid--leaving .gallery-folder:not(.gallery-folder--opening) {
+  opacity: 0;
+  transform: scale(0.96);
+  transition: opacity 0.25s ease, transform 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.gallery-folder--opening .gallery-folder-front,
+.gallery-folder--opening:hover .gallery-folder-front {
+  transform: rotateX(-58deg);
+  transition-duration: 0.4s;
+}
+
+.gallery-folder--opening .gallery-folder-sheet--0,
+.gallery-folder--opening:hover .gallery-folder-sheet--0 { transform: translate(-16%, -42%) rotate(-14deg); }
+.gallery-folder--opening .gallery-folder-sheet--1,
+.gallery-folder--opening:hover .gallery-folder-sheet--1 { transform: translate(16%, -44%) rotate(12deg); }
+.gallery-folder--opening .gallery-folder-sheet--2,
+.gallery-folder--opening:hover .gallery-folder-sheet--2 { transform: translateY(-52%) scale(1.06); }
+
+.gallery-folder.gallery-folder--opening {
+  animation: gallery-folder-out 0.42s cubic-bezier(0.55, 0, 0.75, 0.2) forwards;
+}
+
+@keyframes gallery-folder-out {
+  0%, 55% { opacity: 1; }
+  100% { opacity: 0; transform: translateY(-8px) scale(1.02); }
+}
+
+/* Closing: album photos sink away before the folders come back. */
+.gallery-album--leaving {
+  opacity: 0;
+  transform: translateY(12px) scale(0.985);
+  transition: opacity 0.2s ease, transform 0.22s ease;
+  pointer-events: none;
+}
+
+/* Entering either view: staggered rise-in. `backwards` so hover transforms still work after. */
+.gallery-enter {
+  animation: gallery-rise-in 0.55s cubic-bezier(0.16, 1, 0.3, 1) backwards;
+  animation-delay: calc(var(--i, 0) * 45ms);
+}
+
+.masonry-item.gallery-enter {
+  animation-delay: calc(80ms + var(--i, 0) * 40ms);
+}
+
+@keyframes gallery-rise-in {
+  from {
+    opacity: 0;
+    transform: translateY(18px) scale(0.97);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gallery-enter,
+  .gallery-folder--opening {
+    animation: none;
+  }
+  .gallery-album--leaving,
+  .gallery-folder-grid--leaving .gallery-folder:not(.gallery-folder--opening) {
+    transition: none;
+  }
 }

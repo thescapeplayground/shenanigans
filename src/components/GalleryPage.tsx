@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useRef, type CSSProperties } from 'react';
 import { createPortal } from 'react-dom';
 import { DEFAULT_GALLERY_ALBUMS, type GalleryAlbum, type GalleryItem } from '../data/gallery';
 import { fetchGalleryData, getCachedGalleryData } from '../lib/galleryCache';
@@ -18,6 +18,15 @@ export function GalleryPage({ initialAlbum }: GalleryPageProps) {
   const [selectedIndex, setSelectedIndex] = useState<number | null>(null);
   const [rawFallbackImages, setRawFallbackImages] = useState<Record<string, boolean>>({});
   const [failedImages, setFailedImages] = useState<Record<string, boolean>>({});
+  // Folder <-> album transitions: `leavingTo` is set while the current view animates out.
+  const [leavingTo, setLeavingTo] = useState<string | null>(null);
+  // Entrance animations only after in-page navigation; the first render rides App's page transition.
+  const [hasNavigated, setHasNavigated] = useState(false);
+  const leaveTimerRef = useRef<number | null>(null);
+
+  useEffect(() => () => {
+    if (leaveTimerRef.current !== null) window.clearTimeout(leaveTimerRef.current);
+  }, []);
 
   useEffect(() => {
     const handlePopState = () => {
@@ -97,6 +106,25 @@ export function GalleryPage({ initialAlbum }: GalleryPageProps) {
     window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
   };
 
+  const navigateTo = (albumId: string) => {
+    if (leavingTo !== null) return;
+    const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    if (reduceMotion) {
+      handleSelectAlbum(albumId);
+      return;
+    }
+    setLeavingTo(albumId);
+    leaveTimerRef.current = window.setTimeout(() => {
+      leaveTimerRef.current = null;
+      setHasNavigated(true);
+      setLeavingTo(null);
+      handleSelectAlbum(albumId);
+    }, albumId === 'all' ? 220 : 420);
+  };
+
+  const viewKey = openAlbum?.id ?? 'all';
+  const enterClass = hasNavigated ? ' gallery-enter' : '';
+
   const totalCount = albums.reduce((sum, album) => sum + album.items.length, 0);
   const syncLabel = loading
     ? '• syncing...'
@@ -112,8 +140,8 @@ export function GalleryPage({ initialAlbum }: GalleryPageProps) {
         <span className="page-label">
           isaiahscape // private-photos{openAlbum ? `/${openAlbum.folder}` : ''} {syncLabel}
         </span>
-        <h1 className="page-title">{openAlbum ? `${openAlbum.name.toLowerCase()}.` : 'gallery.'}</h1>
-        <p className="page-description-sub">
+        <h1 key={`title-${viewKey}`} className={`page-title${enterClass}`}>{openAlbum ? `${openAlbum.name.toLowerCase()}.` : 'gallery.'}</h1>
+        <p key={`desc-${viewKey}`} className={`page-description-sub${enterClass}`}>
           {openAlbum ? (
             openAlbum.description
           ) : (
@@ -125,8 +153,8 @@ export function GalleryPage({ initialAlbum }: GalleryPageProps) {
         </p>
 
         {openAlbum && (
-          <nav className="gallery-breadcrumb" aria-label="Gallery location">
-            <button type="button" className="gallery-breadcrumb-link" onClick={() => handleSelectAlbum('all')}>
+          <nav className={`gallery-breadcrumb${enterClass}`} aria-label="Gallery location">
+            <button type="button" className="gallery-breadcrumb-link" onClick={() => navigateTo('all')}>
               ← gallery
             </button>
             <span aria-hidden="true">/</span>
@@ -139,8 +167,8 @@ export function GalleryPage({ initialAlbum }: GalleryPageProps) {
       </header>
 
       {!openAlbum ? (
-        <div className="gallery-folder-grid">
-          {albums.map((album) => {
+        <div className={`gallery-folder-grid${leavingTo !== null ? ' gallery-folder-grid--leaving' : ''}`}>
+          {albums.map((album, folderIdx) => {
             const previews = album.items.slice(0, 3);
             // Draw back-to-front so the first photo sits on top of the stack.
             const sheets = [0, 1, 2].map((slot) => previews[2 - slot] ?? null);
@@ -148,8 +176,9 @@ export function GalleryPage({ initialAlbum }: GalleryPageProps) {
               <button
                 key={album.id}
                 type="button"
-                className="gallery-folder"
-                onClick={() => handleSelectAlbum(album.id)}
+                className={`gallery-folder${enterClass}${leavingTo === album.id ? ' gallery-folder--opening' : ''}`}
+                style={{ '--i': folderIdx } as CSSProperties}
+                onClick={() => navigateTo(album.id)}
                 aria-label={`Open ${album.name} folder, ${album.items.length} frames`}
               >
                 <div className="gallery-folder-visual" aria-hidden="true">
@@ -197,10 +226,14 @@ export function GalleryPage({ initialAlbum }: GalleryPageProps) {
           })}
         </div>
       ) : (
-        <section id={openAlbum.id} style={{ width: '100%', paddingTop: '8px' }}>
+        <section
+          id={openAlbum.id}
+          className={leavingTo !== null ? 'gallery-album--leaving' : undefined}
+          style={{ width: '100%', paddingTop: '8px' }}
+        >
           {openAlbum.items.length > 0 ? (
             <div className="masonry-grid">
-              {openAlbum.items.map((item) => {
+              {openAlbum.items.map((item, itemIdx) => {
                 const flatIdx = flatIndexMap.get(`${item.id}::${item.src}`) ?? -1;
                 const optimizedSrc = getPreviewImageUrl(item.src, 640);
                 const useRaw = Boolean(rawFallbackImages[item.src]) || optimizedSrc === item.src;
@@ -210,11 +243,11 @@ export function GalleryPage({ initialAlbum }: GalleryPageProps) {
                 return (
                   <div
                     key={item.id}
-                    className="photo-card-wrapper masonry-item"
+                    className={`photo-card-wrapper masonry-item${enterClass}`}
                     onClick={() => {
                       if (!isFailed && flatIdx >= 0) setSelectedIndex(flatIdx);
                     }}
-                    style={{ cursor: isFailed ? 'default' : 'pointer' }}
+                    style={{ cursor: isFailed ? 'default' : 'pointer', '--i': Math.min(itemIdx, 9) } as CSSProperties}
                   >
                     <div className="photo-frame masonry-frame">
                       {!isFailed ? (
