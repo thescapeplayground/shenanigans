@@ -6,6 +6,7 @@ import { PaperTexture } from '@paper-design/shaders-react'
 import { FAB } from './components/FAB'
 import { Hero } from './components/Hero'
 import { CoreTechnologiesSection } from './components/CoreTechnologiesSection'
+import { SwarmReveal } from './components/SwarmReveal'
 import { useGitHubData } from './hooks/useGitHubData'
 import { ContactFormCard, DigitalSpacesCard } from './components/ContactSection'
 import './App.css'
@@ -1001,13 +1002,14 @@ function App() {
 
               {/* About Info Grid Section */}
             <section className="about-section" id="about">
-              <div className="about-header reveal-on-scroll delay-1">
-                <h2 className="about-title-large">so, who am i?</h2>
+              <SwarmReveal className="section-swarm">
+              <div className="about-header">
+                <h2 className="about-title-large" data-swarm="text">so, who am i?</h2>
               </div>
 
               <div className="info-grid">
                 {/* Box 1: Location & Bio */}
-                <div className="grid-box box-1 reveal-on-scroll reveal-left delay-2">
+                <div className="grid-box box-1" data-swarm>
                   <h4 className="box-title">I am from Davao, Philippines</h4>
                   <p className="box-subtitle">
                   <span className="cursive-text">{CURRENT_AGE} years old</span>
@@ -1022,7 +1024,7 @@ function App() {
                 </div>
 
                 {/* Box 2: Experience Timeline */}
-                <div className="grid-box box-2 reveal-on-scroll delay-3">
+                <div className="grid-box box-2" data-swarm>
                   <div className="timeline">
                     <div className="timeline-item">
                       <div className="timeline-left">
@@ -1060,12 +1062,12 @@ function App() {
                 </div>
 
                 {/* Box 3: Mesh Gradient Circle */}
-                <div className="box-3-wrapper reveal-on-scroll reveal-scale delay-4">
+                <div className="box-3-wrapper" data-swarm="image">
                   <div className="gradient-circle"></div>
                 </div>
 
                 {/* Box 4: Creative Collective & Projects */}
-                <div className="grid-box box-4 reveal-on-scroll delay-2">
+                <div className="grid-box box-4" data-swarm="carry">
                   <h4 className="box-title">I shoot photos, design visuals and create random stuff.</h4>
                   <p className="box-subtitle-project">
                     founder of <a href="https://telegram.me/thescapenetwork" target="_blank" rel="noopener noreferrer" className="highlight-link">The Scape Network</a> and maker of Snapseed for Web & Diffuse for Windows
@@ -1106,7 +1108,7 @@ function App() {
                 </div>
 
                 {/* Box 5: Last.fm listening activity */}
-                <div className="grid-box box-5 reveal-on-scroll reveal-right delay-3">
+                <div className="grid-box box-5" data-swarm="carry">
                   <div className="music-content">
                     <div className="music-text-top">
                       <p className="music-label">
@@ -1130,13 +1132,15 @@ function App() {
                   </div>
                 </div>
               </div>
+              </SwarmReveal>
             </section>
 
             {/* Works/Projects Section */}
             <section className="works-section" id="projects">
-              <h2 className="works-section-title reveal-on-scroll reveal-left delay-1">stuff i have worked on</h2>
+              <SwarmReveal className="section-swarm">
+              <h2 className="works-section-title" data-swarm="text">stuff i have worked on</h2>
 
-              <div className="works-container reveal-on-scroll delay-2">
+              <div className="works-container" data-swarm="carry">
                 {/* Left Panel: Project Info */}
                 <div className="project-info-panel">
                   <div className="project-top-row">
@@ -1235,7 +1239,7 @@ function App() {
 
               <div className="works-divider"></div>
 
-              <div className="design-redirect-banner reveal-on-scroll delay-1">
+              <div className="design-redirect-banner" data-swarm>
                 <div className="design-redirect-info">
                   <span className="design-redirect-tag">// CREATIVE WORK</span>
                   <h3 className="design-redirect-title">Looking for my design & photography?</h3>
@@ -1252,21 +1256,23 @@ function App() {
                   </a>
                 </div>
               </div>
+              </SwarmReveal>
             </section>
 
             {/* Skills Section */}
             <section className="skills-section" id="skills">
+              <SwarmReveal className="section-swarm">
               <div className="skills-container">
                 {/* Left Column: Narrative & CTA */}
-                <div className="skills-left reveal-on-scroll reveal-left delay-1">
-                  <span className="skills-sub">my expertise</span>
-                  <h2 className="skills-main-title">
+                <div className="skills-left">
+                  <span className="skills-sub" data-swarm>my expertise</span>
+                  <h2 className="skills-main-title" data-swarm="text">
                     crafting visual <span className="cursive-title-text">stories</span> & functional code.
                   </h2>
-                  <p className="skills-philosophy">
+                  <p className="skills-philosophy" data-swarm="text">
                     Drawn to the intersection of creativity and technology — framing clean shots, building minimalist web apps, Android tools, and reliable network utilities.
                   </p>
-                  <div className="skills-cta-box">
+                  <div className="skills-cta-box" data-swarm>
                     <span className="cta-spark">✦</span>
                     <p className="cta-text">Definitely not a fakerist: from photography and branding to hardware builds and full-stack tooling.</p>
                   </div>
@@ -1274,7 +1280,7 @@ function App() {
 
                 {/* Right Column: Skills Categories */}
                 <div className="skills-right">
-                  <div className="skills-category reveal-on-scroll delay-2">
+                  <div className="skills-category" data-swarm="carry">
                     <h3 className="category-title">01 / Frontend & Web</h3>
                     <ul className="skills-list">
                       <li className="skill-item">
@@ -1285,7 +1291,7 @@ function App() {
                     </ul>
                   </div>
 
-                  <div className="skills-category reveal-on-scroll delay-3">
+                  <div className="skills-category" data-swarm="carry">
                     <h3 className="category-title">02 / Design & Visuals</h3>
                     <ul className="skills-list">
                       <li className="skill-item">
@@ -1301,7 +1307,7 @@ function App() {
                     </ul>
                   </div>
 
-                  <div className="skills-category reveal-on-scroll delay-4">
+                  <div className="skills-category" data-swarm="carry">
                     <h3 className="category-title">03 / Mobile, Systems & IT</h3>
                     <ul className="skills-list">
                       <li className="skill-item">
@@ -1323,13 +1329,15 @@ function App() {
                   </div>
                 </div>
               </div>
+              </SwarmReveal>
             </section>
 
             {/* GitHub Contribution Graph Section */}
             <section className="github-section">
+              <SwarmReveal className="section-swarm">
               <div className="github-container">
-                <h2 className="github-title reveal-on-scroll reveal-left delay-1">github activity.</h2>
-                <div className={`github-graph-wrapper reveal-on-scroll reveal-scale delay-2${gh.loading ? ' github-loading' : ''}`}>
+                <h2 className="github-title" data-swarm="text">github activity.</h2>
+                <div className={`github-graph-wrapper${gh.loading ? ' github-loading' : ''}`} data-swarm="image">
                   {/* DESKTOP LAYOUT */}
                   <div className="github-desktop-layout">
                     <div className="github-graph-header">
@@ -1496,18 +1504,20 @@ function App() {
                   </div>
                 </div>
               </div>
+              </SwarmReveal>
             </section>
 
             {/* Contact Section */}
             <section className="contact-section" id="contact">
+              <SwarmReveal className="section-swarm">
               <div className="contact-container">
-                <div className="contact-header reveal-on-scroll reveal-left delay-1">
-                  <h2 className="contact-main-title">get in touch.</h2>
+                <div className="contact-header">
+                  <h2 className="contact-main-title" data-swarm="text">get in touch.</h2>
                 </div>
 
                 <div className="contact-grid">
                   {/* Box 1: Collaboration */}
-                  <div className="contact-box contact-box-collab reveal-on-scroll reveal-left delay-2">
+                  <div className="contact-box contact-box-collab" data-swarm>
                     <h3 className="contact-box-title">let's build something.</h3>
                     <p className="contact-box-desc">
                       Have a project in mind, need photography & graphic design, or looking for PC builds, repairs, and tech help in Davao? Let's collaborate.
@@ -1520,7 +1530,7 @@ function App() {
                   </div>
 
                   {/* Box 2: Status & Location */}
-                  <div className="contact-box contact-box-status reveal-on-scroll delay-3">
+                  <div className="contact-box contact-box-status" data-swarm>
                     <span className="status-label">CURRENT STATUS</span>
                     <div className="status-indicator-row">
                       <span className="pulse-dot"></span>
@@ -1533,12 +1543,13 @@ function App() {
                   </div>
 
                   {/* Box 3: Resend Contact Form */}
-                  <ContactFormCard className="reveal-on-scroll delay-2" />
+                  <ContactFormCard swarm="carry" />
 
                   {/* Box 4: Social Channels */}
-                  <DigitalSpacesCard className="reveal-on-scroll reveal-right delay-3" />
+                  <DigitalSpacesCard swarm="carry" />
                 </div>
               </div>
+              </SwarmReveal>
             </section>
 
             {/* Core Technologies Section */}

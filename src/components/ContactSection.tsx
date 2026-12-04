@@ -15,9 +15,9 @@ const DIGITAL_SPACES = [
   { name: 'Facebook', href: 'https://facebook.com/isaiahscape' },
 ];
 
-export function DigitalSpacesCard({ className = '' }: { className?: string }) {
+export function DigitalSpacesCard({ className = '', swarm }: { className?: string; swarm?: string }) {
   return (
-    <div className={`contact-box contact-box-socials ${className}`.trim()}>
+    <div className={`contact-box contact-box-socials ${className}`.trim()} data-swarm={swarm}>
       <div className="contact-socials-header">
         <h4 className="socials-label">DIGITAL SPACES</h4>
         <span className="contact-handle-pill">@isaiahscape</span>
@@ -40,7 +40,7 @@ export function DigitalSpacesCard({ className = '' }: { className?: string }) {
   );
 }
 
-export function ContactFormCard({ className = '' }: { className?: string }) {
+export function ContactFormCard({ className = '', swarm }: { className?: string; swarm?: string }) {
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [message, setMessage] = useState('');
@@ -96,7 +96,7 @@ export function ContactFormCard({ className = '' }: { className?: string }) {
   };
 
   return (
-    <div className={`contact-box contact-box-email ${className}`.trim()}>
+    <div className={`contact-box contact-box-email ${className}`.trim()} data-swarm={swarm}>
       <div className="contact-email-header">
         <h4 className="email-label">DIRECT MESSAGE</h4>
         <button
