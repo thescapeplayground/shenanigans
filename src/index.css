@@ -77,6 +77,8 @@
 html {
   -webkit-text-size-adjust: 100%;
   text-size-adjust: 100%;
+  /* Remove Chrome/Safari mobile's blue tap box; :focus-visible outlines still show for keyboards. */
+  -webkit-tap-highlight-color: transparent;
 }
 
 html, body {
