@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { DEFAULT_GALLERY_ALBUMS, type GalleryAlbum, type GalleryItem } from '../data/gallery';
 import { fetchGalleryData, getCachedGalleryData } from '../lib/galleryCache';
 import { getPreviewImageUrl } from '../lib/imagePreview';
+import './GalleryPage.css';
 
 interface GalleryPageProps {
   initialAlbum?: string;
@@ -50,21 +51,16 @@ export function GalleryPage({ initialAlbum }: GalleryPageProps) {
     };
   }, []);
 
-  const visibleAlbums = useMemo(() => {
-    if (activeAlbumId === 'all') return albums;
-    const matched = albums.filter((a) => a.id.toLowerCase() === activeAlbumId.toLowerCase());
-    return matched.length > 0 ? matched : albums;
+  // null = folder index; otherwise the folder that is open
+  const openAlbum = useMemo(() => {
+    if (activeAlbumId === 'all') return null;
+    return albums.find((a) => a.id.toLowerCase() === activeAlbumId.toLowerCase()) ?? null;
   }, [albums, activeAlbumId]);
 
   const flatPhotos = useMemo(() => {
-    const list: Array<GalleryItem & { albumName: string }> = [];
-    for (const album of visibleAlbums) {
-      for (const item of album.items) {
-        list.push({ ...item, albumName: album.name });
-      }
-    }
-    return list;
-  }, [visibleAlbums]);
+    if (!openAlbum) return [] as Array<GalleryItem & { albumName: string }>;
+    return openAlbum.items.map((item) => ({ ...item, albumName: openAlbum.name }));
+  }, [openAlbum]);
 
   const flatIndexMap = useMemo(() => {
     const map = new Map<string, number>();
@@ -98,86 +94,79 @@ export function GalleryPage({ initialAlbum }: GalleryPageProps) {
     if (window.location.pathname !== nextPath) {
       window.history.pushState(null, '', nextPath);
     }
+    window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
   };
 
   const totalCount = albums.reduce((sum, album) => sum + album.items.length, 0);
+  const syncLabel = loading
+    ? '• syncing...'
+    : syncSource === 'github'
+      ? '• live'
+      : syncSource === 'local'
+        ? '• local'
+        : '• offline fallback';
 
   return (
     <div className="page-view-container">
       <header className="page-header">
         <span className="page-label">
-          isaiahscape // private-photos{' '}
-          {loading
-            ? '• syncing...'
-            : syncSource === 'github'
-              ? '• live'
-              : syncSource === 'local'
-                ? '• local'
-                : '• offline fallback'}
+          isaiahscape // private-photos{openAlbum ? `/${openAlbum.folder}` : ''} {syncLabel}
         </span>
-        <h1 className="page-title">gallery.</h1>
+        <h1 className="page-title">{openAlbum ? `${openAlbum.name.toLowerCase()}.` : 'gallery.'}</h1>
         <p className="page-description-sub">
-          Street photography, portraits, 3D renders, and visual studies served securely from{' '}
-          <code>isaiahscape/private-photos</code>.
+          {openAlbum ? (
+            openAlbum.description
+          ) : (
+            <>
+              Street photography, portraits, 3D renders, and visual studies served securely from{' '}
+              <code>isaiahscape/private-photos</code>. {albums.length} folders, {totalCount} frames.
+            </>
+          )}
         </p>
 
-        {/* Album Filter Bar */}
-        <div className="projects-filter-bar" style={{ marginTop: '24px', marginBottom: 0 }}>
-          <button
-            onClick={() => handleSelectAlbum('all')}
-            className={`filter-btn ${activeAlbumId === 'all' ? 'active' : ''}`}
-          >
-            ALL ({totalCount})
-          </button>
-          {albums.map((album) => (
-            <button
-              key={album.id}
-              onClick={() => handleSelectAlbum(album.id)}
-              className={`filter-btn ${activeAlbumId.toLowerCase() === album.id.toLowerCase() ? 'active' : ''}`}
-            >
-              {album.name.toUpperCase()} ({album.items.length})
+        {openAlbum && (
+          <nav className="gallery-breadcrumb" aria-label="Gallery location">
+            <button type="button" className="gallery-breadcrumb-link" onClick={() => handleSelectAlbum('all')}>
+              ← gallery
             </button>
-          ))}
-        </div>
+            <span aria-hidden="true">/</span>
+            <span className="gallery-breadcrumb-current">{openAlbum.name.toLowerCase()}</span>
+            <span className="project-category-tag" style={{ marginLeft: 'auto' }}>
+              {openAlbum.items.length} {openAlbum.items.length === 1 ? 'FRAME' : 'FRAMES'}
+            </span>
+          </nav>
+        )}
       </header>
 
-      <div style={{ display: 'flex', flexDirection: 'column', gap: '56px', width: '100%' }}>
-        {visibleAlbums.map((album) => (
-          <section key={album.id} className="projects-sub-section" id={album.id} style={{ marginTop: 0, paddingTop: '32px' }}>
-            <div className="section-meta-header">
-              <h2 className="section-section-title">{album.name.toLowerCase()}</h2>
-              <span className="project-category-tag" style={{ marginLeft: 'auto' }}>
-                {album.items.length} {album.items.length === 1 ? 'FRAME' : 'FRAMES'}
-              </span>
-            </div>
-            <p className="section-intro-text" style={{ marginBottom: '24px' }}>
-              {album.description}
-            </p>
-
-            {album.items.length > 0 ? (
-              <div className="masonry-grid">
-                {album.items.map((item) => {
-                  const flatIdx = flatIndexMap.get(`${item.id}::${item.src}`) ?? -1;
-                  const optimizedSrc = getPreviewImageUrl(item.src, 640);
-                  const useRaw = Boolean(rawFallbackImages[item.src]) || optimizedSrc === item.src;
-                  const previewSrc = useRaw ? item.src : optimizedSrc;
-                  const isFailed = Boolean(failedImages[item.src]);
-
-                  return (
+      {!openAlbum ? (
+        <div className="gallery-folder-grid">
+          {albums.map((album) => {
+            const previews = album.items.slice(0, 3);
+            // Draw back-to-front so the first photo sits on top of the stack.
+            const sheets = [0, 1, 2].map((slot) => previews[2 - slot] ?? null);
+            return (
+              <button
+                key={album.id}
+                type="button"
+                className="gallery-folder"
+                onClick={() => handleSelectAlbum(album.id)}
+                aria-label={`Open ${album.name} folder, ${album.items.length} frames`}
+              >
+                <div className="gallery-folder-visual" aria-hidden="true">
+                  <div className="gallery-folder-back" />
+                  {sheets.map((item, slot) => (
                     <div
-                      key={item.id}
-                      className="photo-card-wrapper masonry-item"
-                      onClick={() => {
-                        if (!isFailed && flatIdx >= 0) setSelectedIndex(flatIdx);
-                      }}
-                      style={{ cursor: isFailed ? 'default' : 'pointer' }}
+                      key={slot}
+                      className={`gallery-folder-sheet gallery-folder-sheet--${slot}${item ? '' : ' gallery-folder-sheet--empty'}`}
                     >
-                      <div className="photo-frame masonry-frame">
-                        {!isFailed ? (
+                      {item && !failedImages[item.src] && (() => {
+                        // Same 640w preview the open folder uses, so it is already cached.
+                        const optimizedSrc = getPreviewImageUrl(item.src, 640);
+                        const useRaw = Boolean(rawFallbackImages[item.src]) || optimizedSrc === item.src;
+                        return (
                           <img
-                            src={previewSrc}
-                            alt={item.alt || item.title}
-                            className="gallery-photo lazy-img lazy-img--loaded"
+                            src={useRaw ? item.src : optimizedSrc}
+                            alt=""
                             loading="lazy"
                             decoding="async"
                             onError={() => {
@@ -188,79 +177,133 @@ export function GalleryPage({ initialAlbum }: GalleryPageProps) {
                               }
                             }}
                           />
-                        ) : (
-                          <div
-                            style={{
-                              minHeight: '200px',
-                              display: 'flex',
-                              flexDirection: 'column',
-                              alignItems: 'center',
-                              justifyContent: 'center',
-                              padding: '20px',
-                              textAlign: 'center',
-                              gap: '6px',
-                              color: 'var(--text-muted)',
-                              fontFamily: 'var(--mono)',
-                              fontSize: '11px',
-                            }}
-                          >
-                            <span>{item.title}</span>
-                            <span style={{ opacity: 0.7 }}>Requires GITHUB_PHOTOS_TOKEN</span>
-                          </div>
-                        )}
-                        <div className="photo-overlay"></div>
-                      </div>
-
-                      <div
-                        style={{
-                          display: 'flex',
-                          justifyContent: 'space-between',
-                          alignItems: 'center',
-                          padding: '10px 8px 4px',
-                          gap: '8px',
-                        }}
-                      >
-                        <span style={{ fontSize: '13px', fontWeight: 500, color: 'var(--text-dark)' }}>
-                          {item.title}
-                        </span>
-                        {item.metadata?.model && (
-                          <span
-                            style={{
-                              fontFamily: 'var(--mono)',
-                              fontSize: '10px',
-                              color: 'var(--text-muted)',
-                              whiteSpace: 'nowrap',
-                            }}
-                          >
-                            {item.metadata.model}
-                          </span>
-                        )}
-                      </div>
+                        );
+                      })()}
                     </div>
-                  );
-                })}
-              </div>
-            ) : (
-              <div className="rom-info-card">
-                <p className="body-para" style={{ fontSize: '14px' }}>
-                  {syncSource === 'fallback' ? (
-                    <>
-                      Frames for <strong>{album.name}</strong> sync live from{' '}
-                      <code>isaiahscape/private-photos</code> when <code>GITHUB_PHOTOS_TOKEN</code> is set (or from{' '}
-                      <code>~/Downloads/private-photos</code> locally).
-                    </>
-                  ) : (
-                    <>
-                      No image frames matched <strong>{album.name}</strong> in{' '}
-                      <code>isaiahscape/private-photos</code> ({syncSource}).
-                    </>
-                  )}
-                </p>
-              </div>
-            )}
-          </section>
-        ))}
-      </div>
+                  ))}
+                  <div className="gallery-folder-front">
+                    <span className="gallery-folder-count">
+                      {album.items.length} {album.items.length === 1 ? 'FRAME' : 'FRAMES'}
+                    </span>
+                    <span className="gallery-folder-arrow">↗</span>
+                  </div>
+                </div>
+                <div className="gallery-folder-meta">
+                  <span className="gallery-folder-name">{album.name.toLowerCase()}</span>
+                  <span className="gallery-folder-desc">{album.description}</span>
+                </div>
+              </button>
+            );
+          })}
+        </div>
+      ) : (
+        <section id={openAlbum.id} style={{ width: '100%', paddingTop: '8px' }}>
+          {openAlbum.items.length > 0 ? (
+            <div className="masonry-grid">
+              {openAlbum.items.map((item) => {
+                const flatIdx = flatIndexMap.get(`${item.id}::${item.src}`) ?? -1;
+                const optimizedSrc = getPreviewImageUrl(item.src, 640);
+                const useRaw = Boolean(rawFallbackImages[item.src]) || optimizedSrc === item.src;
+                const previewSrc = useRaw ? item.src : optimizedSrc;
+                const isFailed = Boolean(failedImages[item.src]);
+
+                return (
+                  <div
+                    key={item.id}
+                    className="photo-card-wrapper masonry-item"
+                    onClick={() => {
+                      if (!isFailed && flatIdx >= 0) setSelectedIndex(flatIdx);
+                    }}
+                    style={{ cursor: isFailed ? 'default' : 'pointer' }}
+                  >
+                    <div className="photo-frame masonry-frame">
+                      {!isFailed ? (
+                        <img
+                          src={previewSrc}
+                          alt={item.alt || item.title}
+                          className="gallery-photo lazy-img lazy-img--loaded"
+                          loading="lazy"
+                          decoding="async"
+                          onError={() => {
+                            if (!useRaw) {
+                              setRawFallbackImages((prev) => ({ ...prev, [item.src]: true }));
+                            } else {
+                              setFailedImages((prev) => ({ ...prev, [item.src]: true }));
+                            }
+                          }}
+                        />
+                      ) : (
+                        <div
+                          style={{
+                            minHeight: '200px',
+                            display: 'flex',
+                            flexDirection: 'column',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            padding: '20px',
+                            textAlign: 'center',
+                            gap: '6px',
+                            color: 'var(--text-muted)',
+                            fontFamily: 'var(--mono)',
+                            fontSize: '11px',
+                          }}
+                        >
+                          <span>{item.title}</span>
+                          <span style={{ opacity: 0.7 }}>Requires GITHUB_PHOTOS_TOKEN</span>
+                        </div>
+                      )}
+                      <div className="photo-overlay"></div>
+                    </div>
+
+                    <div
+                      style={{
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        alignItems: 'center',
+                        padding: '10px 8px 4px',
+                        gap: '8px',
+                      }}
+                    >
+                      <span style={{ fontSize: '13px', fontWeight: 500, color: 'var(--text-dark)' }}>
+                        {item.title}
+                      </span>
+                      {item.metadata?.model && (
+                        <span
+                          style={{
+                            fontFamily: 'var(--mono)',
+                            fontSize: '10px',
+                            color: 'var(--text-muted)',
+                            whiteSpace: 'nowrap',
+                          }}
+                        >
+                          {item.metadata.model}
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          ) : (
+            <div className="rom-info-card">
+              <p className="body-para" style={{ fontSize: '14px' }}>
+                {syncSource === 'fallback' ? (
+                  <>
+                    Frames for <strong>{openAlbum.name}</strong> sync live from{' '}
+                    <code>isaiahscape/private-photos</code> when <code>GITHUB_PHOTOS_TOKEN</code> is set (or from{' '}
+                    <code>~/Downloads/private-photos</code> locally).
+                  </>
+                ) : (
+                  <>
+                    No image frames matched <strong>{openAlbum.name}</strong> in{' '}
+                    <code>isaiahscape/private-photos</code> ({syncSource}).
+                  </>
+                )}
+              </p>
+            </div>
+          )}
+        </section>
+      )}
 
       {/* Lightbox Modal with EXIF Details */}
       {selectedPhoto &&
